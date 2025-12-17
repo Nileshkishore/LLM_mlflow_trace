@@ -82,7 +82,11 @@ with chat_container:
 
 # Input at the bottom
 with input_container:
-    user_input = st.text_input("💬 Ask Your question:", "")
+    # Initialize key for text input if not exists
+    if "text_input_key" not in st.session_state:
+        st.session_state.text_input_key = 0
+    
+    user_input = st.text_input("💬 Ask Your question:", "", key=f"user_input_{st.session_state.text_input_key}")
     col1, col2 = st.columns([4,1])
     with col2:
         submit_button = st.button("Submit")
@@ -135,6 +139,6 @@ if submit_button and user_input.strip():
                 thread.start()
                 background_threads.append(thread)
     
-    # Clear the input field
-    user_input = ""
+    # Clear the input field by incrementing the key
+    st.session_state.text_input_key += 1
     st.rerun()
