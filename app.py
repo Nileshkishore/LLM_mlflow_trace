@@ -13,21 +13,38 @@ mlflow.set_experiment(config["mlflow"]["experiment_name"])
 # Keep track of background threads
 background_threads = []
 
+def build_conversation_history(messages):
+    """Build conversation history string from messages for context"""
+    if not messages:
+        return ""
+    
+    history = "Previous Conversation:\n"
+    for msg in messages[-6:]:  # Keep last 6 messages (3 Q&A pairs)
+        role = "User" if msg["role"] == "user" else "Assistant"
+        history += f"{role}: {msg['content']}\n"
+    history += "\n"
+    return history
+
 @mlflow.trace
-def process_query(user_input, stream=False):
+def process_query(user_input, stream=False, conversation_messages=None):
+    # Build conversation context from previous messages
+    conversation_context = ""
+    if conversation_messages:
+        conversation_context = build_conversation_history(conversation_messages)
+    
     # Retrieve documents
     context, cosine_score, retrieved_docs_with_scores, top_doc = retrieve_documents(user_input)
     
     if top_doc.metadata["source"] == "00-Sports-Articles/vulgar.txt":
         result = {"response": "no comment"}
-        prompt = f"Question: {user_input}"
+        prompt = f"{conversation_context}Question: {user_input}"
         return result, context, cosine_score, retrieved_docs_with_scores, prompt, top_doc, None
     else:
-        # Construct the full prompt
+        # Construct the full prompt with conversation history
         if cosine_score <= config["score"]["thresold"]:
-            prompt = f"Context: {context}\n\nQuestion: {user_input}"
+            prompt = f"{conversation_context}Context: {context}\n\nQuestion: {user_input}"
         else:
-            prompt = f"Question: {user_input}"
+            prompt = f"{conversation_context}Question: {user_input}"
 
         if stream:
             # Return the generator for streaming
@@ -106,8 +123,8 @@ if submit_button and user_input.strip():
             with mlflow.start_run() as active_run:
                 run_id = active_run.info.run_id
 
-                # Process query with streaming enabled
-                result, context, cosine_score, retrieved_docs_with_scores, prompt, top_doc, stream_generator = process_query(user_input, stream=True)
+                # Process query with streaming enabled and conversation history
+                result, context, cosine_score, retrieved_docs_with_scores, prompt, top_doc, stream_generator = process_query(user_input, stream=True, conversation_messages=st.session_state.messages)
                 
                 # Save context for the expander
                 st.session_state.last_context = context
@@ -133,7 +150,7 @@ if submit_button and user_input.strip():
                 # Log asynchronously
                 thread = threading.Thread(
                     target=log_to_mlflow, 
-                    args=(run_id, user_input, prompt, result, [top_doc] if top_doc else [], cosine_score)
+                    args=(run_id, user_input, prompt, result, [top_doc] if top_doc else [], cosine_score, st.session_state.messages)
                 )
                 thread.daemon = True
                 thread.start()

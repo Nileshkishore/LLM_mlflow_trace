@@ -1,7 +1,7 @@
 import mlflow
 import threading
 
-def log_to_mlflow(run_id, user_input, prompt, result, retrieved_docs, cosine_score):
+def log_to_mlflow(run_id, user_input, prompt, result, retrieved_docs, cosine_score, conversation_history=None):
     def log():
         with mlflow.start_run(run_id=run_id):
             mlflow.log_param("model_used", result.get("model", "Unknown Model"))
@@ -34,6 +34,11 @@ def log_to_mlflow(run_id, user_input, prompt, result, retrieved_docs, cosine_sco
             mlflow.log_text(llm_response, "llm_response.txt")
             mlflow.log_param("llm_response", llm_response)
             mlflow.log_metric("llm_response_length", len(llm_response))
+
+            # Log conversation history if available
+            if conversation_history:
+                conversation_str = "\n".join([f"{msg['role'].upper()}: {msg['content']}" for msg in conversation_history])
+                mlflow.log_text(conversation_str, "conversation_history.txt")
 
             mlflow.set_tag("date_time", result.get("created_at", "Unknown Time"))
 
